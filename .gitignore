@@ -1,0 +1,13 @@
+.gradle/
+.idea/
+.kotlin/
+build/
+local.properties
+*.iml
+*.onnx
+*.apk
+*.jks
+*.keystore
+.env
+onnx_out/
+__pycache__/
