@@ -1,0 +1,48 @@
+name: Train pothole model
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [training/start.txt]
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: train
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - name: Check the Roboflow key
+        env:
+          ROBOFLOW_API_KEY: ${{ secrets.ROBOFLOW_API_KEY }}
+        run: test -n "$ROBOFLOW_API_KEY" || { echo "::error::Add the repository secret ROBOFLOW_API_KEY first"; exit 1; }
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          pip install "rfdetr[train,onnx]==1.14.0" onnxruntime roboflow
+      - name: Download the images
+        env:
+          ROBOFLOW_API_KEY: ${{ secrets.ROBOFLOW_API_KEY }}
+        run: python scripts/train_pothole.py data
+      - name: Train (stops after 5 hours and keeps the best model so far)
+        run: |
+          code=0
+          timeout --signal=INT --kill-after=120 300m python scripts/train_pothole.py train || code=$?
+          if [ "$code" != 0 ] && [ "$code" != 124 ] && [ "$code" != 137 ]; then exit "$code"; fi
+      - name: Export to ONNX and measure
+        run: |
+          python scripts/train_pothole.py export
+          cat metrics.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish the model and build the app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete pothole-model --yes --cleanup-tag || true
+          gh release create pothole-model pothole.onnx metrics.md --target "$GITHUB_SHA" --prerelease \
+            --title "Pothole model (ONNX)" --notes-file metrics.md
+          gh workflow run apk.yml --ref main

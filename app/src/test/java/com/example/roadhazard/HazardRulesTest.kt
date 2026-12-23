@@ -36,4 +36,18 @@ class HazardRulesTest {
         val r = rules.update(listOf(box("car", 0.5f, 0.65f, 0.16f, 0.1f)), 1000)
         assertEquals("closing fast on car", r.hazards.single().reason)
     }
+
+    @Test fun potholeAlertsAfterTwoPotholeFrames() {
+        val rules = HazardRules()
+        val hole = listOf(box("pothole", 0.5f, 0.8f, 0.1f, 0.05f))
+        rules.updateSurface(hole)
+        assertFalse(rules.update(emptyList(), 0).alert)
+        assertFalse(rules.update(emptyList(), 100).alert) // same pothole result, reused
+        rules.updateSurface(hole)
+        val r = rules.update(emptyList(), 200)
+        assertTrue(r.alert)
+        assertEquals("pothole ahead", r.hazards.single().reason)
+        rules.updateSurface(emptyList())
+        assertFalse(rules.update(emptyList(), 300).alert)
+    }
 }

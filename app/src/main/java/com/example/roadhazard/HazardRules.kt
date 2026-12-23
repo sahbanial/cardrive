@@ -21,8 +21,21 @@ class HazardRules {
     private data class Sample(val timeMs: Long, val width: Float)
     private val history = ArrayDeque<Sample>()
     private var streak = 0
+    private var surfaceStreak = 0
+    private var surface = emptyList<Detection>()
+    private var surfaceHazards = emptyList<Hazard>()
 
-    fun reset() { history.clear(); streak = 0 }
+    fun reset() {
+        history.clear(); streak = 0
+        surfaceStreak = 0; surface = emptyList(); surfaceHazards = emptyList()
+    }
+
+    /** Potholes and speed bumps. Kept until the next call, because that model runs less often. */
+    fun updateSurface(found: List<Detection>) {
+        surface = found
+        surfaceHazards = found.filter(::isInPath).map { Hazard(it, "${it.label} ahead") }
+        surfaceStreak = if (surfaceHazards.isEmpty()) 0 else surfaceStreak + 1
+    }
 
     fun update(all: List<Detection>, timeMs: Long): HazardResult {
         val kept = all.filterNot(::isOwnHood)
@@ -47,7 +60,10 @@ class HazardRules {
             history.addLast(Sample(timeMs, ahead.width))
         }
         streak = if (hazards.isEmpty()) 0 else streak + 1
-        return HazardResult(kept, hazards, streak >= CONFIRM_FRAMES)
+        return HazardResult(
+            kept + surface, hazards + surfaceHazards,
+            streak >= CONFIRM_FRAMES || surfaceStreak >= CONFIRM_FRAMES,
+        )
     }
 
     /** The camera car's own hood is often detected as a car. */

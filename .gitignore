@@ -11,3 +11,7 @@ local.properties
 .env
 onnx_out/
 __pycache__/
+pothole_data/
+pothole_out/
+onnx_pothole/
+metrics.md

@@ -40,6 +40,8 @@ class MainActivity : ComponentActivity() {
     // The detector and rules are used only on this thread.
     private val worker = Executors.newSingleThreadExecutor()
     private var detector: Detector? = null
+    private var potholes: Detector? = null // only when assets/pothole.onnx exists
+    private var frameCount = 0
     private val rules = HazardRules()
     private var lastBeep = 0L
 
@@ -79,8 +81,12 @@ class MainActivity : ComponentActivity() {
         hazardView.message("Loading model...")
         worker.execute {
             try {
-                detector = Detector(this)
-                runOnUiThread { hazardView.message("Ready") }
+                if ("pothole.onnx" in assets.list("").orEmpty()) {
+                    potholes = Detector(this, "pothole.onnx", ModelIo.POTHOLE_CLASSES)
+                }
+                detector = Detector(this, "model.onnx", ModelIo.ROAD_CLASSES)
+                val ready = if (potholes != null) "Ready, potholes on" else "Ready"
+                runOnUiThread { hazardView.message(ready) }
             } catch (e: Exception) {
                 Log.e(TAG, "Model failed to load", e)
                 runOnUiThread { hazardView.message("Model failed to load. Is assets/model.onnx there?") }
@@ -181,6 +187,8 @@ class MainActivity : ComponentActivity() {
     /** Runs on the worker thread. */
     private fun process(bitmap: Bitmap, timeMs: Long, source: String, fromVideo: Boolean) {
         val start = SystemClock.elapsedRealtime()
+        // Potholes on every second frame, so the traffic model stays fast.
+        if (frameCount++ % 2 == 0) potholes?.let { rules.updateSurface(it.detect(bitmap)) }
         val result = rules.update(detector!!.detect(bitmap), timeMs)
         val end = SystemClock.elapsedRealtime()
         if (result.alert && end - lastBeep > 1500) {
@@ -196,7 +204,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         closing = true
-        worker.execute { detector?.close(); detector = null; tone?.release() }
+        worker.execute { detector?.close(); detector = null; potholes?.close(); potholes = null; tone?.release() }
         worker.shutdown()
         super.onDestroy()
     }

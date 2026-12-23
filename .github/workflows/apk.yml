@@ -25,6 +25,15 @@ jobs:
           pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
           pip install "rfdetr[onnx]" onnxruntime
           python scripts/export_model.py
+      - name: Add the pothole model if it is trained
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view pothole-model > /dev/null 2>&1; then
+            gh release download pothole-model --pattern pothole.onnx --dir app/src/main/assets
+          else
+            echo "No pothole model yet"
+          fi
       - name: Test and build
         run: |
           chmod +x gradlew

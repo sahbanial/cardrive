@@ -15,13 +15,14 @@ data class Detection(
 /** RF-DETR input and output format. No Android classes, so it can be unit tested. */
 object ModelIo {
     const val SIZE = 384
-    private const val CLASS_COUNT = 91
     private val MEAN = floatArrayOf(0.485f, 0.456f, 0.406f)
     private val STD = floatArrayOf(0.229f, 0.224f, 0.225f)
-    private val CLASSES = mapOf(
+    /** Output column to name. */
+    val ROAD_CLASSES = mapOf(
         1 to "person", 2 to "bicycle", 3 to "car", 4 to "motorcycle", 6 to "bus",
         8 to "truck", 10 to "traffic light", 13 to "stop sign", 18 to "dog",
     )
+    val POTHOLE_CLASSES = mapOf(0 to "pothole", 1 to "speed bump")
 
     /** ARGB pixels to normalized RGB planes, using a plain bilinear stretch to SIZE x SIZE. */
     fun preprocess(pixels: IntArray, w: Int, h: Int, out: FloatBuffer) {
@@ -48,11 +49,15 @@ object ModelIo {
         }
     }
 
-    fun decode(boxes: FloatBuffer, logits: FloatBuffer, threshold: Float): List<Detection> {
+    fun decode(
+        boxes: FloatBuffer, logits: FloatBuffer, threshold: Float, classes: Map<Int, String>,
+    ): List<Detection> {
         val found = ArrayList<Detection>()
-        for (q in 0 until boxes.capacity() / 4) {
-            for ((id, label) in CLASSES) {
-                val score = 1f / (1f + exp(-logits.get(q * CLASS_COUNT + id)))
+        val boxCount = boxes.capacity() / 4
+        val columns = logits.capacity() / boxCount
+        for (q in 0 until boxCount) {
+            for ((id, label) in classes) {
+                val score = 1f / (1f + exp(-logits.get(q * columns + id)))
                 if (score <= threshold) continue
                 val cx = boxes.get(q * 4); val cy = boxes.get(q * 4 + 1)
                 val w = boxes.get(q * 4 + 2); val h = boxes.get(q * 4 + 3)
